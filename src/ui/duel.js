@@ -3,7 +3,7 @@ import { h, eur } from './dom.js';
 import { ELEMENTS, cardById } from '../data/cards.js';
 import { parseKey } from '../sim/game.js';
 import { beats, damage } from '../sim/duel.js';
-import { cardURL } from '../art/cardArt.js';
+import { cardImg } from './cardimg.js';
 import * as C from '../sim/constants.js';
 
 const elementName = (id) => ELEMENTS.find((e) => e.id === id).name;
@@ -14,7 +14,7 @@ export function createDuel(ui) {
   const g = () => ui.game;
   const s = () => ui.game.state;
   const b = (label, onclick, { cls = '', disabled, k } = {}) => h('button', { class: cls, onclick, disabled, 'data-k': k }, label);
-  const img = (card, width = 150, variant = null) => h('img', { src: cardURL(card, { width, variant }), alt: card.name, draggable: 'false' });
+  const img = (card, width = 150, variant = null) => cardImg(card, { width, variant });
 
   function trade(customerId) {
     push({
@@ -36,7 +36,7 @@ export function createDuel(ui) {
     });
   }
 
-  function duel(customerId) {
+  function duel(customerId, tournament = false) {
     const picked = [];
     let active = 0;
     push({
@@ -49,9 +49,11 @@ export function createDuel(ui) {
             .sort((a, z) => cardById.get(z).attack.damage + cardById.get(z).hp - cardById.get(a).attack.damage - cardById.get(a).hp);
           if (ids.length < 3) return [h('p', 'Du brauchst mindestens drei verschiedene Karten. Öffne ein paar Booster.')];
           return [
+            h('p', tournament ? `Turnier: drei Runden hintereinander, die Gegner werden stärker. Wer alle gewinnt, holt den Pokal und ${eur(C.CHAMPION.money)}.` : ''),
             h('p', `Wähl drei Karten. Sieg: ${eur(C.DUEL.win)}, ${C.DUEL.xp} XP und Ruf. Ein Element mit Vorteil trifft 1,5-mal so hart, Verteidigen halbiert den Schaden und verdoppelt den nächsten Angriff.`),
             h('div.row.spread', h('span', `Gewählt: ${picked.length}/3`), b('Duell beginnen', () => {
-              if (act(g().startDuel(customerId, picked.map((id) => Object.keys(s().collection).find((k) => parseKey(k).card.id === id))), null, 'card_flip')) sc.refresh();
+              const keys = picked.map((id) => Object.keys(s().collection).find((k) => parseKey(k).card.id === id));
+              if (act(tournament ? g().joinTournament(keys) : g().startDuel(customerId, keys), null, 'card_flip')) sc.refresh();
             }, { cls: 'primary', disabled: picked.length !== 3, k: 'go' })),
             h('div.grid', ids.map((id) => {
               const card = cardById.get(id);
@@ -85,8 +87,13 @@ export function createDuel(ui) {
           h('h3', 'Gegenseite'), h('div.row', d.foe.map((f, i) => fighter(f, false, i))),
           h('h3', 'Deine Karten'), h('div.row', d.mine.map((f, i) => fighter(f, true, i))),
           h('div', { role: 'status' }, d.log.map((line) => h('div', line))),
+          d.round ? h('p.small', `Turnierrunde ${d.round}/${C.CHAMPION.rounds}`) : null,
           d.result
-            ? h('div.row.spread', h('b', d.result === 'win' ? `Gewonnen! +${eur(C.DUEL.win)}` : 'Verloren. Beim nächsten Gast klappt es.'), b('Schließen', () => sc.close(), { cls: 'primary', k: 'done' }))
+            ? h('div.row.spread', h('b', d.result === 'loss' ? (d.round ? 'Ausgeschieden. Nächstes Turnier!' : 'Verloren. Beim nächsten Gast klappt es.')
+              : d.round === C.CHAMPION.rounds ? `Turniersieg! Pokal und ${eur(C.CHAMPION.money)}` : `Gewonnen! +${eur(C.DUEL.win)}`),
+            d.result === 'win' && d.round && d.round < C.CHAMPION.rounds
+              ? b('Nächste Runde', () => { active = 0; if (act(g().nextRound(), null, 'card_flip')) sc.refresh(); }, { cls: 'primary', k: 'next' })
+              : b('Schließen', () => sc.close(), { cls: 'primary', k: 'done' }))
             : h('div.row.end', b('Verteidigen', () => turn('guard'), { k: 'guard' }), b('Angreifen', () => turn('attack'), { cls: 'primary', k: 'attack' })),
         ];
       },

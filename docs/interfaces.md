@@ -34,10 +34,10 @@ export const cardById = new Map(CARDS.map(c => [c.id, c]));
   (Set 1: ca. 4 €, Set 2: 6 €, Set 3: 9 €) betragen.
 - `art`: beliebiges Parameterobjekt, das cardArt.js braucht (Körperform, Farben, Seed …).
 
-## `src/art/cardArt.js` (Browser, Canvas 2D; keine three.js-Abhängigkeit)
+## `src/art/cardArt.js` (Browser; Kreaturen werden mit three.js offscreen gerendert)
 
 ```js
-export function drawCard(card, { foil = false, width = 250 } = {}) -> HTMLCanvasElement  // Seitenverhältnis 5:7
+export function drawCard(card, { foil = false, variant = null, grade = 0, width = 250 } = {}) -> HTMLCanvasElement  // Seitenverhältnis 5:7
 export function cardURL(card, opts) -> string   // data-URL, gecacht
 export function cardBackURL() -> string
 export function packURL(setId) -> string        // Booster-Verpackung (ca. 200x300)

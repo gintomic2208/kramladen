@@ -30,12 +30,6 @@ rare 88,7 % · epic 9 % · legendary 2 % · secret 0,3 %. Erwartungswert ohne Fo
 bei Boosterpreisen von 4 / 6 / 9 €. Foil-Aufschläge erhöhen ihn; dann die Chancen entsprechend ansetzen.
 
 ## Grafik (`src/art/`)
-- `ink.js`: Zeichenwerkzeug. Formen sind Punktlisten; `P` malt sie mit Kontur, Licht von links oben, Schatten und
-  Oberfläche (Fell, Strick, Holz, Metall, Eis …). Dazu Augen, Münder, Arme, Flügel, Kronen.
-- `kram-sofa.js`, `kram-hof.js`, `kram-dach.js`: eine eigene Zeichnung je Karte unter ihrer Karten-id. Eine neue Karte
-  braucht dort einen Eintrag. `card.art.seed` steuert nur Farbton und Streuung.
-- `scene.js`: Schauplatz = Bühne der Edition + Beiwerk des Elements, mit unscharfer Ferne.
-- `cardArt.js`: Kartenlayout als Schublade aus dem Kramladen (Schildhalter mit Namen, Angriff als Preiszeile, Ausdauer
-  als Knopf). Rahmen: gestrichenes Holz, Lack mit Naht, Emaille, Damast mit Gold, getriebenes Gold, randlos (Geheim).
-  Ab „Selten“ steigt das Monster aus dem Rahmen. Außerdem Foil, Booster, Kartenrücken.
-- `drawMonster(ctx, card, x, y, size)`: `x, y` ist die **linke obere Ecke** eines Quadrats der Kantenlänge `size`.
+Alle 108 Kramlinge sind prozedurale 3D-Modelle (`kram-sofa.js`, `kram-hof.js`, `kram-dach.js`), gerendert in einem
+gemeinsamen Offscreen-Kontext (`studio.js`, `build.js`) vor dem Schauplatz der Edition (`scene.js`). `cardArt.js` setzt
+Rahmen, Sonderdrucke und den Zustand je KGA-Note. Eigener Selbsttest: `node --test src/art/`.

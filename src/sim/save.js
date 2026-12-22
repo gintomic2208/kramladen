@@ -1,6 +1,6 @@
 // Speichern/Laden. Beschädigte Stände werden erkannt; die vorherige Fassung dient als Sicherung.
 import { newState, productById, parseKey } from './game.js';
-import { FURNITURE, EXPANSIONS, MAX_LEVEL } from './constants.js';
+import { FURNITURE, EXPANSIONS, MAX_LEVEL, WALLS, WEEKLY } from './constants.js';
 import { cardById } from '../data/cards.js';
 
 export const SAVE_KEY = 'kartenladen.save';
@@ -39,6 +39,10 @@ function validate(s) {
   if (s.checkout && !s.customers.some((c) => c.id === s.checkout.customerId)) return false;
   if (!num(s.warehouse, 0, 2) || !num(s.mission, 0)) return false;
   if (s.duel && !(Array.isArray(s.duel.mine) && Array.isArray(s.duel.foe) && [...s.duel.mine, ...s.duel.foe].every((f) => cardById.has(f?.id) && num(f.hp, 0)))) return false;
+  if (!Array.isArray(s.claimed) || !num(s.trophies, 0) || !num(s.nextOrderId, 1)) return false;
+  if (!Array.isArray(s.orders) || !s.orders.every((o) => cardById.has(o?.card) && num(o.reward, 0) && num(o.due, 0) && typeof o.name === 'string')) return false;
+  if (typeof s.style?.name !== 'string' || !WALLS[s.style.wall] || (s.style.poster !== null && !cardById.has(s.style.poster))) return false;
+  if (s.weekly !== null && !(WEEKLY[s.weekly?.type] && num(s.weekly.start, 0) && num(s.weekly.until, 0))) return false;
   if (!s.seenVariants.every((k) => parseKey(k)?.variant)) return false;
   return s.furniture.every((f) => obj(f) && FURNITURE[f.type] && num(f.x, 0) && num(f.z, 0) && num(f.rot, 0, 3) &&
     (f.type !== 'shelf' || (num(f.count, 0) && (f.product === null || productById.has(f.product)))) &&
@@ -53,7 +57,7 @@ export function deserialize(text) {
     if (typeof data !== 'string' || hash(data) !== sum) return null;
     const stored = JSON.parse(data);
     // ältere Stände: später hinzugekommene Felder ergänzen
-    const state = stored?.version === 1 && 'day' in stored ? { seenVariants: [], warehouse: 0, mission: 0, duel: null, ...stored } : stored;
+    const state = stored?.version === 1 && 'day' in stored ? { seenVariants: [], warehouse: 0, mission: 0, duel: null, trend: null, orders: [], nextOrderId: 1, claimed: [], trophies: 0, weekly: null, style: { name: 'Kramladen', wall: 'weiss', poster: null }, ...stored } : stored;
     return validate(state) ? state : null;
   } catch {
     return null;

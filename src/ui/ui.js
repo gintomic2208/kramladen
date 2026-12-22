@@ -6,8 +6,9 @@ import { createPanels } from './panels.js';
 import { createPlay } from './play.js';
 import { createDuel } from './duel.js';
 import { MISSIONS } from '../sim/missions.js';
+import { ELEMENTS } from '../data/cards.js';
 import { productName } from '../sim/game.js';
-import { FURNITURE, DUEL, VARIANTS, CLOSE_MINUTE, MAX_LEVEL, xpForLevel } from '../sim/constants.js';
+import { FURNITURE, DUEL, VARIANTS, TREND_MULT, WEEKLY, CLOSE_MINUTE, MAX_LEVEL, xpForLevel } from '../sim/constants.js';
 
 const TUTORIAL = [
   ['Karton aufheben', 'Am Eingang steht eine Lieferung. Schau den Karton an und drück E.'],
@@ -44,7 +45,7 @@ export function createUI(root, { world, audio, actions }) {
   const hud = h('div.hud.hidden',
     h('div.hud-tl',
       h('div.tag.money', span('money')),
-      h('div.tag', span('day'), ' · ', span('time', 'mono'), ' ', span('phase', 'chip')),
+      h('div.tag', span('day'), ' · ', span('time', 'mono'), ' ', span('phase', 'chip'), ' ', span('trend', 'chip warn')),
       h('div.tag.level', span('level'), (el.xpbar = h('div.bar', (el.xpfill = h('i')))), span('xptext', 'small')),
       h('div.tag', 'Ruf ', span('rep'), h('div.bar.rep', (el.repfill = h('i')))),
       (el.mission = h('div.tag.mission', span('mchapter', 'small'), (el.mtitle = h('b')), span('mtext', 'small')))),
@@ -178,6 +179,7 @@ export function createUI(root, { world, audio, actions }) {
       actions.quitToMenu();
     },
     openStorage: () => panels.storage(),
+    playTournament: () => social.duel(0, true),
     openPack: (productId) => play.pack(productId),
   };
   const menus = createMenus(ctx);
@@ -326,6 +328,9 @@ export function createUI(root, { world, audio, actions }) {
       case 'tournament': toast(`Turnier mit ${e.players} Spielern: ${eur(e.fees)} Startgeld!`, 'good'); break;
       case 'opened': toast('Der Laden ist geöffnet!', 'good'); break;
       case 'dayEnd': summaryDue = e.summary; break;
+      case 'page': sfx('levelup'); toast(`Albumseite voll: ${e.cards} Karten aus „${e.set.name}“ (+${eur(e.money)})`, 'good'); break;
+      case 'weekly': sfx('levelup'); toast(`Wochenziel geschafft (+${eur(e.def.money)})`, 'good'); break;
+      case 'dayStart': toast(`Heute gefragt: ${ELEMENTS.find((x) => x.id === game.state.trend).name}-Kramlinge (+${Math.round((TREND_MULT - 1) * 100)} % Wert)`); break;
       case 'mission':
         sfx('levelup');
         toast(`Mission erfüllt: ${e.mission.title} (+${eur(e.mission.money)})`, 'good');
@@ -409,6 +414,8 @@ export function createUI(root, { world, audio, actions }) {
     el.xpfill.style.width = `${s.level >= MAX_LEVEL ? 100 : Math.min(100, Math.max(0, (100 * (s.xp - from)) / (to - from)))}%`;
     text('xptext', s.level >= MAX_LEVEL ? 'Maximum' : `${Math.floor(s.xp - from)}/${to - from} XP`);
     text('rep', `${Math.round(s.reputation)}`);
+    show(el.trend, !!s.trend);
+    if (s.trend) text('trend', `▲ ${ELEMENTS.find((x) => x.id === s.trend).name}`);
     el.repfill.style.width = `${s.reputation}%`;
     speedButtons.forEach((b, i) => b.classList.toggle('on', actions.getSettings().speed === i + 1));
 
@@ -429,7 +436,13 @@ export function createUI(root, { world, audio, actions }) {
   function updateMission() {
     const s = game.state;
     const m = MISSIONS[s.mission];
-    show(el.mission, !!m);
+    const w = !m && s.weekly && WEEKLY[s.weekly.type];
+    show(el.mission, !!m || !!w);
+    if (w) {
+      text('mchapter', 'Wochenziel');
+      el.mtitle.textContent = `${w.name} (${Math.min(w.target, game.weeklyProgress())}/${w.target})`;
+      text('mtext', `Bis Tag ${s.weekly.until}`);
+    }
     if (!m) return;
     text('mchapter', `Mission ${s.mission + 1}/${MISSIONS.length}`);
     const title = `${m.title} (${Math.min(m.target, Math.floor(m.value(s)))}/${m.target})`;

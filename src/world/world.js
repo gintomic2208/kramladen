@@ -7,6 +7,7 @@ import * as F from './furniture.js';
 import * as R from './room.js';
 import * as P from './people.js';
 import { buildStreet } from './street.js';
+import { createPost } from './post.js';
 
 const EYE = 1.6, RADIUS = 0.28, REACH = 3.4;
 const angleTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -14,7 +15,8 @@ const angleTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * 
 export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true;
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.2;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 80);
   camera.rotation.order = 'YXZ';
@@ -25,7 +27,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
   const actors = new THREE.Group();
   scene.add(actors);
 
-  let game = null, room = null, expansion = -1;
+  let game = null, room = null, expansion = -1, roomKey = '', post = null;
   const settings = { sensitivity: 1, fov: 75, quality: 'hoch' };
   const player = { x: DOOR.x + 1, z: 4.5, yaw: 0.72, pitch: -0.22, bob: 0 };
   let controls = true, menu = false, time = 0, target = null, build = null;
@@ -36,12 +38,12 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
   const center = new THREE.Vector2();
 
   // ---------- Aufbau / Abgleich ----------
-  function setExpansion(n) {
+  function setExpansion(n, hall = 0, look) {
     if (room) A.freeOwned(room.group);
     expansion = n;
-    room = R.buildRoom(n);
+    room = R.buildRoom(n, hall, look);
     scene.add(room.group);
-    lights.fit(n);
+    lights.fit(n, hall);
     storageSig = '';
     signOpen = null;
   }
@@ -106,6 +108,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
   function removeActor(e) {
     if (e.bubble) A.freeOwned(e.bubble);
     e.fig.root.removeFromParent();
+    e.fig.dispose();
   }
 
   function syncCustomers(state, dt) {
@@ -115,7 +118,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       let e = people.get(c.id);
       if (!e) {
         e = { fig: P.figure(c), thought: '', bubbleT: 0, yaw: 0, x: c.x, z: c.z };
-        e.hit = A.hitbox(0.55, 1.6, 0.55, 0, 0.8, 0, { type: 'customer', id: c.id });
+        e.hit = A.hitbox(0.55, 1.78, 0.55, 0, 0.89, 0, { type: 'customer', id: c.id });
         e.fig.root.add(e.hit);
         actors.add(e.fig.root);
         people.set(c.id, e);
@@ -155,9 +158,13 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
         e.bubbleT -= dt;
         e.bubble.material.opacity = Math.min(1, Math.max(0, e.bubbleT * 2));
         const pop = 1 + Math.max(0, e.bubbleT - 4.3) * 1.2;
-        e.bubble.scale.set(1.15 * pop, 0.48 * pop, 1);
+        e.bubble.scale.set(1.15 * pop, 0.45 * pop, 1);
         if (e.bubbleT <= 0) { A.freeOwned(e.bubble); e.bubble = null; }
       }
+      if (!!c.offer !== !!e.offer) {
+        if (e.offer) { e.offer.removeFromParent(); e.offer = null; } else e.fig.root.add((e.offer = P.offerIcon()));
+      }
+      if (e.offer) e.offer.position.y = 1.94 + (e.bubble ? 0.4 : 0) + Math.sin(time * 2) * 0.015;
       if (c.smelly && !e.stink) e.fig.root.add((e.stink = P.stink()));
       if (!c.smelly && e.stink) { e.stink.removeFromParent(); e.stink = null; }
       if (e.stink) P.animateStink(e.stink, time);
@@ -171,8 +178,8 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       let e = staff.get(role);
       if (!e) {
         const cashier = role === 'cashier';
-        e = { fig: P.figure({ look: cashier ? 421 : 158, apron: cashier ? '#8a2744' : '#2f7f7a' }), path: [], wait: 1, i: 0 };
-        e.fig.root.position.set(cashier ? 7.75 : 2, 0, 2);
+        e = { fig: P.figure({ look: { cashier: 421, stocker: 158, curator: 306 }[role] ?? 77, apron: role === 'curator' ? '#4a3b33' : '#36443d' }), path: [], wait: 1, i: 0 };
+        e.fig.root.position.set(cashier ? 7.75 : 2, 0, role === 'curator' ? 4 : 2);
         e.fig.root.rotation.y = cashier ? -Math.PI / 2 : 0;
         actors.add(e.fig.root);
         staff.set(role, e);
@@ -190,7 +197,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
           pose = 'walk';
         }
       } else {
-        // läuft von Regal zu Regal
+        // läuft von Regal zu Regal bzw. von Vitrine zu Vitrine
         if (e.path.length) {
           const n = e.path[0], dx = n.x - p.x, dz = n.z - p.z, dist = Math.hypot(dx, dz), step = dt * 1.3;
           e.fig.root.rotation.y = angleTo(e.fig.root.rotation.y, Math.atan2(dx, dz), dt * 10);
@@ -198,8 +205,8 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
           else p.set(p.x + (dx / dist) * step, 0, p.z + (dz / dist) * step);
           pose = 'walk';
         } else if ((e.wait -= dt) <= 0) {
-          e.wait = 4;
-          const shelves = state.furniture.filter((f) => f.type === 'shelf');
+          e.wait = role === 'curator' ? 9 : 4;
+          const shelves = state.furniture.filter((f) => f.type === (role === 'curator' ? 'case' : 'shelf'));
           const f = shelves[e.i++ % (shelves.length || 1)];
           if (f) { e.path = findPath(state, p, spotsOf(f)[0]) || []; e.face = (f.rot + 2) % 4; }
         } else if (e.face !== undefined) e.fig.root.rotation.y = angleTo(e.fig.root.rotation.y, (e.face * Math.PI) / 2, dt * 6);
@@ -217,25 +224,35 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       list.push({ x0: b.x0 + m, x1: b.x1 - m, z0: b.z0 + m, z1: b.z1 - m });
     }
     if (game?.state.boxes.length) list.push({ x0: 0.55, x1: 1.45, z0: 0.6, z1: 1.4 });
+    if (room.hall) list.push(...room.hall.blocks);
     return list;
+  }
+  // Begehbar: Ladenraum, bei ausgebautem Lager auch Durchgang und Halle
+  function walkable(x, z) {
+    const { w, d } = EXPANSIONS[expansion];
+    const within = (x0, x1, z0, z1) => x >= x0 + RADIUS && x <= x1 - RADIUS && z >= z0 + RADIUS && z <= z1 - RADIUS;
+    if (within(-0.5, w - 0.5, -0.5, d - 0.5)) return true;
+    const h = room.hall?.rect;
+    return !!h && (within(h.x0, h.x1, h.z0, h.z1) || (z >= 1.47 + RADIUS && z <= 2.53 - RADIUS && x > h.x1 - 0.5 && x < 0.3));
   }
   function walk(dt) {
     const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     let fw = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
     let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
     if (!fw && !side) return;
+    // außerhalb des begehbaren Bereichs (z. B. kleinerer Laden geladen): zurück zum Startpunkt statt feststecken
+    if (!walkable(player.x, player.z)) Object.assign(player, { x: DOOR.x + 1, z: 4.5 });
     const speed = (down('ShiftLeft', 'ShiftRight') ? 4.6 : 2.9) * dt / Math.hypot(fw, side);
     fw *= speed; side *= speed;
     const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
-    const { w, d } = EXPANSIONS[expansion];
     const list = blockers();
     // Boxen, in denen man schon steckt (gerade platziert), ignorieren
     const hits = (b, x, z) => Math.hypot(x - Math.max(b.x0, Math.min(x, b.x1)), z - Math.max(b.z0, Math.min(z, b.z1))) < RADIUS;
     const active = list.filter((b) => !hits(b, player.x, player.z));
-    const nx = THREE.MathUtils.clamp(player.x - sin * fw + cos * side, -0.5 + RADIUS, w - 0.5 - RADIUS);
-    if (!active.some((b) => hits(b, nx, player.z))) player.x = nx;
-    const nz = THREE.MathUtils.clamp(player.z - cos * fw - sin * side, -0.5 + RADIUS, d - 0.5 - RADIUS);
-    if (!active.some((b) => hits(b, player.x, nz))) player.z = nz;
+    const nx = player.x - sin * fw + cos * side;
+    if (walkable(nx, player.z) && !active.some((b) => hits(b, nx, player.z))) player.x = nx;
+    const nz = player.z - cos * fw - sin * side;
+    if (walkable(player.x, nz) && !active.some((b) => hits(b, player.x, nz))) player.z = nz;
     player.bob += dt * 9;
   }
 
@@ -295,7 +312,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
     F.place(build.ghost, piece);
     build.piece = piece;
     build.ok = canPlace(state, piece, build.moveId) && (build.moveId != null || (state.money >= def.cost && state.level >= def.level));
-    ghostMat.color.setHex(build.ok ? 0x4dff88 : 0xff4d4d);
+    ghostMat.color.setHex(build.ok ? 0x5fbf86 : 0xc8493f);
   }
   function confirmBuild() {
     const { type, moveId, piece: p, ok } = build;
@@ -352,13 +369,32 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
     act(d.button === 2 ? 'secondary' : 'primary');
   });
 
+  // Auflösung höchstens 1:1; bleibt das Spiel langsam, wird sie schrittweise gesenkt
+  let scale = 1, slow = 0, avg = 1 / 60;
+  const ratio = () => Math.min(devicePixelRatio, 1) * scale;
+  function adapt(dt) {
+    if (document.hidden || dt <= 0) return;
+    avg += (dt - avg) * 0.05;
+    slow = avg > 1 / 45 ? slow + dt : 0;
+    if (slow < 4 || scale <= 0.6) return;
+    slow = 0;
+    scale = Math.max(0.6, scale - 0.2);
+    renderer.setPixelRatio(ratio());
+    size.w = 0;
+  }
+  function stats() {
+    const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return { fps: Math.round(1 / avg), width: canvas.width, height: canvas.height, gpu: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
+  }
   function setSettings(s) {
     Object.assign(settings, s);
     camera.fov = settings.fov;
     camera.updateProjectionMatrix();
     const high = settings.quality !== 'niedrig';
-    renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.5) : 1);
+    renderer.setPixelRatio(ratio());
     lights.setQuality(high);
+    if (high) post ??= createPost(renderer, scene, camera);
+    else { post?.dispose(); post = null; }
     size.w = 0;
   }
   const size = { w: 0, h: 0 };
@@ -367,6 +403,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
     if (!w || !h || (w === size.w && h === size.h)) return;
     size.w = w; size.h = h;
     renderer.setSize(w, h, false);
+    post?.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -380,7 +417,10 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
     resize();
     const state = game?.state;
     if (state) {
-      if (state.expansion !== expansion) setExpansion(state.expansion);
+      // Ausbau, Lager, Gestaltung oder Pokale geändert → Raum neu aufbauen
+      const look = { ...state.style, trophies: Math.min(5, state.trophies ?? 0) };
+      const key = JSON.stringify([state.expansion, state.warehouse ?? 0, look]);
+      if (key !== roomKey) { roomKey = key; setExpansion(state.expansion, state.warehouse ?? 0, look); }
       syncFurniture(state);
       syncBoxes(state);
       syncCustomers(state, anim);
@@ -420,7 +460,8 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
     if (held) held.position.set(0.28, -0.34 + Math.sin(player.bob) * 0.012, -0.72), held.rotation.set(0.22, -0.3, 0);
     if (build && state) updateBuild();
     setTarget(!menu && controls && !build ? findTarget() : null);
-    renderer.render(scene, camera);
+    if (post) post.render();
+    else renderer.render(scene, camera);
   }
 
   return {
@@ -433,7 +474,8 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       boxSig = null; storageSig = ''; signOpen = null;
       Object.assign(player, { x: DOOR.x + 1, z: 4.5, yaw: 0.72, pitch: -0.22 });
     },
-    update,
+    update(dt, paused) { adapt(dt); update(dt, paused); },
+    stats,
     setControls(v) { controls = v; if (!v) { keys.clear(); drag = null; setTarget(null); } },
     lockPointer: () => {}, // bewusst leer: Umsehen nur bei gehaltener Maustaste
     unlockPointer: () => { if (locked()) document.exitPointerLock(); },
@@ -446,6 +488,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       teleport(x, z, yaw = player.yaw, pitch = player.pitch) { Object.assign(player, { x, z, yaw, pitch }); },
       target: () => target,
       renderer, scene,
+      stats: () => post?.stats() ?? { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
     },
     dispose() {
       abort.abort();
@@ -456,6 +499,7 @@ export function createWorld(canvas, { onTarget = () => {}, onInteract = () => {}
       A.freeOwned(street.group);
       street.dispose();
       lights.dispose();
+      post?.dispose();
       A.disposeAll();
       renderer.dispose();
     },

@@ -366,3 +366,79 @@ test('Tausch und Duftautomat', () => {
   assert.equal(f.charges, C.FRESHENER.charges - 1);
   assert.ok(g.refillFreshener(id).ok);
 });
+
+test('Trend hebt Kartenwerte; Suchaufträge lassen sich erfüllen und verfallen', () => {
+  const g = fresh(3, { level: 3 });
+  const card = CARDS[0];
+  const base = g.cardValue(card.id);
+  g.state.trend = card.element;
+  assert.ok(g.cardValue(card.id) > base * 1.5);
+  g.state.phase = 'summary';
+  g.nextDay();
+  assert.equal(g.state.orders.length, 1);
+  const o = g.state.orders[0];
+  assert.equal(g.fulfillOrder(o.id).ok, false);
+  g.state.collection = { [o.card]: 1 };
+  const money = g.state.money;
+  assert.equal(g.fulfillOrder(o.id).reward, o.reward);
+  assert.equal(g.state.money, Math.round((money + o.reward) * 100) / 100);
+  assert.ok(deserialize(serialize(g.state)));
+  g.state.orders = [{ id: 99, name: 'x', card: card.id, reward: 1, due: 0 }];
+  g.state.phase = 'summary';
+  g.nextDay();
+  assert.ok(!g.state.orders.some((x) => x.id === 99));
+});
+
+test('Albumseite zahlt einmal; Ladengestaltung wird geprüft; Wochenziel erst nach dem Finale', () => {
+  const g = fresh(2);
+  g.state.seen = CARDS.filter((c) => c.set === SETS[0].id).slice(0, 12).map((c) => c.id);
+  const money = g.state.money;
+  g.checkMission();
+  g.checkMission();
+  assert.equal(g.state.claimed.length, 1);
+  assert.ok(g.state.money >= money + C.PAGES[0].money);
+  assert.equal(g.state.weekly, null);
+  assert.equal(g.setStyle({ wall: 'pink' }).ok, false);
+  assert.equal(g.setStyle({ name: '  ' }).ok, false);
+  assert.ok(g.setStyle({ name: 'Bude', wall: 'blau', poster: g.state.seen[0] }).ok);
+  assert.ok(deserialize(serialize(g.state)));
+  g.state.mission = 999;
+  g.checkMission();
+  assert.ok(C.WEEKLY[g.state.weekly.type]);
+  g.state.totals[g.state.weekly.type] = g.state.weekly.start + C.WEEKLY[g.state.weekly.type].target;
+  const before = g.state.money;
+  g.checkMission();
+  assert.ok(g.state.money > before);
+});
+
+test('God Pack selten und nur Sonderdrucke; Turnierteilnahme über drei Runden', () => {
+  const r = rng(9);
+  let gods = 0;
+  for (let i = 0; i < 40000; i++) {
+    const pack = rollPack(0, r);
+    if (pack[0].god) { gods++; assert.ok(pack.every((c) => c.variant)); }
+  }
+  assert.ok(gods > 50 && gods < 160, String(gods));
+  const g = fresh(6, { level: 5 });
+  const keys = CARDS.slice(0, 3).map((c) => c.id);
+  g.state.collection = Object.fromEntries(keys.map((k) => [k, 1]));
+  assert.equal(g.joinTournament(keys).ok, false);
+  g.state.tournament = { state: 'planned', players: 0 };
+  assert.ok(g.joinTournament(keys).ok);
+  for (let round = 1; round <= 3; round++) {
+    for (const f of g.state.duel.foe) f.hp = 1;
+    while (!g.state.duel.result) g.playDuel(g.state.duel.mine.findIndex((f) => f.hp > 0), 'attack');
+    assert.equal(g.state.duel.result, 'win');
+    if (round < 3) assert.ok(g.nextRound().ok);
+  }
+  assert.equal(g.state.trophies, 1);
+  assert.equal(g.nextRound().ok, false);
+});
+
+test('Bewertung: Note 1 bis 10 hebt oder senkt den Wert streng steigend', () => {
+  const g = fresh(1);
+  const id = CARDS.find((c) => c.rarity === 'legendary').id;
+  const values = Array.from({ length: 10 }, (_, i) => g.cardValue(`${id}#${i + 1}`));
+  assert.ok(values.every((v, i) => !i || v > values[i - 1]));
+  assert.ok(values[0] < g.cardValue(id) && values[9] > g.cardValue(id) * 5);
+});

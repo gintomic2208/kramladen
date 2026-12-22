@@ -5,12 +5,13 @@ import { CARDS, SETS, RARITIES, ELEMENTS, cardById } from '../data/cards.js';
 import { productById, productName, parseKey } from '../sim/game.js';
 import * as C from '../sim/constants.js';
 import { MISSIONS, CHAPTERS } from '../sim/missions.js';
-import { cardURL, drawMonster } from '../art/cardArt.js';
+import { cardURL } from '../art/cardArt.js';
+import { cardImg, silhouette } from './cardimg.js';
 
 const rarity = (id) => RARITIES.find((r) => r.id === id);
 const element = (id) => ELEMENTS.find((e) => e.id === id);
 const bestVariant = (keys) => ['rgb', 'gold', 'holo'].find((v) => keys.some((k) => parseKey(k).variant === v)) ?? null;
-const variantName = (p) => [p.variant ? C.VARIANTS[p.variant].name : 'Normal', p.grade ? `Note ${p.grade}` : ''].filter(Boolean).join(' · ');
+const variantName = (p) => [p.variant ? C.VARIANTS[p.variant].name : 'Normal', p.grade ? `KGA ${p.grade}` : ''].filter(Boolean).join(' · ');
 
 export function createPanels(ui) {
   const { push, act, toast } = ui;
@@ -19,7 +20,7 @@ export function createPanels(ui) {
   const { confirm } = createMenus(ui);
   const b = (label, onclick, { cls = '', disabled, title, k } = {}) => h('button', { class: cls, onclick, disabled, title, 'data-k': k }, label);
   const locked = (level) => s().level < level && h('span.chip.lock', `🔒 ab Level ${level}`);
-  const img = (card, variant, width = 160) => h('img', { src: cardURL(card, { variant, width }), alt: card.name, draggable: 'false' });
+  const img = (card, variant, width = 160, grade = 0) => cardImg(card, { variant, grade, width });
 
   // Preisfeld: liest "3,50" oder "3.50", lehnt Unsinn mit Meldung ab
   function priceForm(value, submit, key) {
@@ -46,17 +47,75 @@ export function createPanels(ui) {
       screen.refresh();
     }
   }
+  const markup = (base, submit, key) => [10, 20].map((p) => b(`+${p} %`, () => submit(Math.round(base * (100 + p)) / 100),
+    { title: `Richtpreis + ${p} % = ${eur(Math.round(base * (100 + p)) / 100)}`, k: `up${p}-${key}` }));
   function priceRow(id, screen) {
     const price = s().prices[id], market = g().marketPrice(id);
     return h('div.item', h('div.grow', h('b', productName(id)), h('div.small', `Einkauf ${eur(productById.get(id).cost)} · Richtpreis ${eur(market)}`)),
       demand(price, market), priceForm(price, (n) => setPrice(id, n, screen), `price-${id}`),
-      b('Richtpreis', () => setPrice(id, market, screen), { k: `mk-${id}` }));
+      b('Richtpreis', () => setPrice(id, market, screen), { k: `mk-${id}` }),
+      markup(market, (n) => setPrice(id, n, screen), id));
   }
 
   // ---------- Computer ----------
   let tab = 'order';
   const cartons = {};
   const TABS = {
+    grading: ['Bewertung', (sc) => {
+      const G = C.GRADING, st = s();
+      const byValue = (a, b) => g().cardValue(b) - g().cardValue(a);
+      const raw = Object.keys(st.collection).filter((k) => !parseKey(k).grade).sort(byValue);
+      const done = Object.keys(st.collection).filter((k) => parseKey(k).grade).sort(byValue);
+      return [
+        h('p', `KGA, die Kramling-Gradinganstalt: Schick Karten ein (${eur(G.fee)} je Karte), am nächsten Tag kommen sie mit Note zurück. 1 ist zerkratzt und bringt ein Fünftel des Werts, 10 ist makellos und bringt das Sechsfache.`),
+        locked(G.level) || [
+          st.grading.length ? h('p.chip.warn', `Unterwegs: ${st.grading.length} (zurück an Tag ${st.grading[0].readyDay})`) : null,
+          done.length ? [h('h3', 'Bewertete Karten'), h('div.grid', done.map((k) => {
+            const p = parseKey(k);
+            return h('button.cardbtn', { 'data-k': `g-${k}`, onclick: () => detail(p.card.id) }, img(p.card, p.variant, 160, p.grade), h('span', `${variantName(p)} · ${st.collection[k]}×`), h('small', eur(g().cardValue(k))));
+          }))] : null,
+          h('h3', 'Einschicken'),
+          h('div.grid', raw.map((k) => {
+            const p = parseKey(k);
+            return h('div.cardbtn', img(p.card, p.variant), h('small', `${p.card.name} · ${st.collection[k]}× · Wert ${eur(g().cardValue(k))}`),
+              b(`Einschicken ${eur(G.fee)}`, () => { if (act(g().gradeCard(k), 'Unterwegs zur KGA.', 'order')) sc.refresh(); }, { disabled: st.money < G.fee, k: `send-${k}` }));
+          })),
+          !raw.length && h('p', 'Keine unbewerteten Karten.'),
+        ],
+      ];
+    }],
+    orders: ['Aufträge', (sc) => {
+      const st = s(), w = st.weekly && C.WEEKLY[st.weekly.type];
+      return [
+        h('h3', 'Suchaufträge der Stammkundschaft'),
+        st.orders.map((o) => {
+          const card = cardById.get(o.card), have = g().orderStock(o.card);
+          return h('div.item', img(card, null, 60),
+            h('div.grow', h('b', `${o.name} sucht ${card.name}`), h('div.small', `Zahlt ${eur(o.reward)} · bis Tag ${o.due}`)),
+            b('Übergeben', () => { const r = g().fulfillOrder(o.id); if (act(r, `${o.name} freut sich: +${eur(r.reward ?? 0)}`, 'coins')) sc.refresh(); }, { cls: 'primary', disabled: !have, title: have ? '' : 'Du hast die Karte noch nicht', k: `order-${o.id}` }));
+        }),
+        !st.orders.length && h('p', st.level < C.ORDERS.level ? `Ab Level ${C.ORDERS.level} fragt die Stammkundschaft nach Karten.` : 'Gerade kein Auftrag. Morgen kommt vielleicht jemand.'),
+        h('h3', 'Wochenziel'),
+        w ? h('div.item', h('div.grow', h('b', w.name), h('div.small', `Belohnung ${eur(w.money)} · bis Tag ${st.weekly.until}`)), h('span.chip.warn', `${Math.min(w.target, g().weeklyProgress())}/${w.target}`))
+          : h('p', 'Wochenziele beginnen, wenn alle Missionen erfüllt sind.'),
+      ];
+    }],
+    style: ['Gestalten', (sc) => {
+      const st = s().style;
+      const set = (patch, msg) => { if (act(g().setStyle(patch), msg, 'place')) sc.refresh(); };
+      const name = h('input', { type: 'text', value: st.name, maxlength: '18', 'aria-label': 'Ladenname', 'data-k': 'shopname' });
+      return [
+        h('h3', 'Ladenschild'),
+        h('form.row', { onsubmit: (e) => { e.preventDefault(); set({ name: name.value }, 'Neues Schild hängt.'); } }, name, h('button', { type: 'submit' }, 'Übernehmen')),
+        h('h3', 'Wandfarbe'),
+        h('div.row', Object.entries(C.WALLS).map(([id, [label, color]]) => h('button', { class: st.wall === id ? 'on' : '', 'aria-pressed': String(st.wall === id), 'data-k': `wall-${id}`, onclick: () => set({ wall: id }) },
+          h('span.swatch', { style: `background:${color}` }), label))),
+        h('h3', 'Poster an der Wand'),
+        h('div.grid', s().seen.map((id) => h('button.cardbtn', { class: st.poster === id ? 'on' : '', 'data-k': `poster-${id}`, onclick: () => set({ poster: st.poster === id ? null : id }) },
+          img(cardById.get(id), null, 90), h('small', cardById.get(id).name)))),
+        !s().seen.length && h('p', 'Entdecke erst ein paar Karten.'),
+      ];
+    }],
     order: ['Bestellen', (sc) => {
       const st = s();
       return [
@@ -128,6 +187,8 @@ export function createPanels(ui) {
           check(t || prize, `${T.prizePacks} Booster einer Sorte im Lager als Preise`)),
         t ? h('p.chip.good', t.state === 'done' ? `Heute gespielt: ${t.players} Teilnehmende` : 'Für heute geplant')
           : b('Turnier für heute planen', () => { if (act(g().planTournament(), 'Turnier geplant!', 'order')) sc.refresh(); }, { cls: 'primary', disabled: s().level < T.level }),
+        t && !t.joined && b('Selbst mitspielen (3 Runden)', () => { sc.close(); ui.playTournament(); }, { cls: 'primary', k: 'join' }),
+        s().trophies ? h('p', `🏆 Pokale gewonnen: ${s().trophies}`) : null,
       ];
     }],
     stats: ['Statistik', (sc) => {
@@ -231,7 +292,7 @@ export function createPanels(ui) {
             owned.length ? h('div.grid', owned.map(([key, n]) => {
               const p = parseKey(key);
               return h('button.cardbtn', { 'data-k': key, onclick: () => { if (act(g().addToCase(id, key), `${p.card.name} ausgestellt.`, 'place')) { picking = false; sc.refresh(); } } },
-                img(p.card, p.variant), h('span', `${eur(g().cardValue(key))} · ${n}×`), h('small', variantName(p)));
+                img(p.card, p.variant, 160, p.grade), h('span', `${eur(g().cardValue(key))} · ${n}×`), h('small', variantName(p)));
             })) : h('p', 'Du hast keine Karten. Öffne zuerst Booster.'),
           ];
         }
@@ -242,8 +303,9 @@ export function createPanels(ui) {
               ? h('button.cardbtn.empty', { onclick: () => { picking = true; sc.refresh(); }, 'data-k': 'add' }, '+ Karte einlegen')
               : h('div.cardbtn.empty', 'frei');
             const p = parseKey(item.key), value = g().cardValue(item.key);
-            return h('div.cardbtn', img(p.card, p.variant), h('small', `${variantName(p)} · Wert ${eur(value)}`), demand(item.price, value),
+            return h('div.cardbtn', img(p.card, p.variant, 160, p.grade), h('small', `${variantName(p)} · Wert ${eur(value)}`), demand(item.price, value),
               priceForm(item.price, (n) => { if (act(g().setCasePrice(id, i, n), 'Preis gesetzt.', 'coins')) sc.refresh(); }, `case-${i}`),
+              h('div.row.tight', markup(value, (n) => { if (act(g().setCasePrice(id, i, n), `Preis: ${eur(n)}`, 'coins')) sc.refresh(); }, `case-${i}`)),
               b('Entnehmen', () => { if (act(g().removeFromCase(id, i), 'Zurück ins Album.', 'card_flip')) sc.refresh(); }));
           })),
           h('div.row.end', b('Vitrine verschieben', () => ui.startBuild(null, id))),
@@ -254,11 +316,6 @@ export function createPanels(ui) {
 
   // ---------- Album ----------
   let page = 0;
-  function silhouette(card) {
-    const canvas = h('canvas', { width: 160, height: 224, 'aria-hidden': 'true' });
-    drawMonster(canvas.getContext('2d'), card, 5, 37, 150);
-    return canvas;
-  }
   const variantsOf = (cardId) => Object.keys(s().collection).filter((k) => parseKey(k).card.id === cardId)
     .sort((a, z) => g().cardValue(z) - g().cardValue(a));
 
@@ -278,6 +335,7 @@ export function createPanels(ui) {
               if (act(r, `${r.count} Karten für ${eur(r.sum ?? 0)} verkauft.`, 'coins')) sc.refresh();
             }), { disabled: !dupes })),
           h('p.small', set.description),
+          h('p.small', 'Seitenbelohnungen: ' + C.PAGES.map((p) => `${s().claimed.includes(`${set.id}:${p.cards}`) ? '✓ ' : ''}${p.cards} Karten ${eur(p.money)}`).join(' · ') + ' (dazu jedes Mal mehr Kundschaft)'),
           h('p.small', 'Sonderdrucke entdeckt: ' + Object.entries(C.VARIANTS).map(([, v]) =>
             `${v.name} ${s().seenVariants.filter((k) => k.endsWith(v.mark) && cards.some((c) => k === c.id + v.mark)).length}/${cards.length}`).join(' · ')),
           h('div.grid', cards.map((card) => {
@@ -310,7 +368,7 @@ export function createPanels(ui) {
         };
         const G = C.GRADING;
         return h('div.detail',
-          h('img.big', { src: cardURL(card, { variant: bestVariant(own), width: 300 }), alt: card.name }),
+          h('img.big', { src: cardURL(card, { variant: bestVariant(own), grade: own.length === 1 ? parseKey(own[0]).grade : 0, width: 300 }), alt: card.name }),
           h('div.grow',
             h('p', h('span.chip', { style: `border-color:${rarity(card.rarity).color}` }, rarity(card.rarity).name), ' ', h('span.chip', { style: `border-color:${element(card.element).color}` }, element(card.element).name), ` · Nr. ${card.num}`),
             h('p', `${card.hp} KP · ${card.attack.name} (${card.attack.damage})`),

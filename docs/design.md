@@ -70,6 +70,14 @@ Duell ab Level 3 gegen sitzende Gäste: 3 gegen 3, Angreifen oder Verteidigen, E
 Sammler bieten Tausch an (eigenes Doppel gegen Karte ähnlichen Werts). Lagerhalle: 150 → 400 → 900 Plätze.
 Duftautomat (ab 5) erfrischt müffelnde Gäste selbsttätig; 20 Füllungen je Kartusche.
 
+## Langzeitspaß
+Täglicher Element-Trend (+60 % Kartenwert). Bis zu 2 Suchaufträge (2,5× Wert + 10 €, 3 Tage). Albumseiten bei 12/24/36
+Karten je Edition (Geld + Anziehung). God Pack 1:400 (nur Sonderdrucke). Turnier selbst spielen: 3 Runden, Pokal.
+Gestaltung: Name, Wandfarbe, Poster. Nach dem Finale Wochenziele.
+
+## Bewertung (KGA)
+Ab Level 3, 8 € je Karte, über Nacht. Note 1 (zerkratzt) bis 10 (makellos), Wertfaktor 0,2 bis 6. Sichtbarer Zustand und Schutzhülle mit Etikett.
+
 ## Turniere
 4 Booster als Preise aus dem Lager, ab 16:00 Uhr, 8 € Startgeld, Teilnehmerzahl nach Ruf und Tischen, Ruf +6.
 

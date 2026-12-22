@@ -89,7 +89,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) actio
 
 let last = performance.now();
 let autosave = 0;
+// F3: Bildrate, Auflösung und Grafikkarte, um Ruckeln einzuordnen
+const meter = document.body.appendChild(document.createElement('div'));
+meter.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:50;padding:2px 8px;background:#000c;color:#fff;font:13px monospace;display:none;white-space:nowrap';
+addEventListener('keydown', (e) => {
+  if (e.key !== 'F3') return;
+  e.preventDefault();
+  meter.style.display = meter.style.display === 'none' ? 'block' : 'none';
+});
+let metered = 0;
 function frame(now) {
+  if (meter.style.display !== 'none' && now - metered > 500) {
+    metered = now;
+    const s = world.stats();
+    meter.textContent = `${s.fps} Bilder/s · ${s.width}×${s.height} · ${s.gpu}`;
+  }
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   const paused = !playing || ui.paused();

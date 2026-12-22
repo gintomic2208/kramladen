@@ -72,7 +72,7 @@ function normalFrom(c, strength) {
 // tint: Grundton der Ersatztextur, solange kein Foto da ist. filter: Tonwertkorrektur des Farbfotos (CSS-Filter).
 const SURFACES = {
   oak: { size: 1.3, photo: 'oak_veneer_01', filter: 'saturate(.82) brightness(1.08)', tint: '#a98a62', draw: streaks(500, 0.25), px: 512, normal: 0.6, roughness: 0.62 },
-  floor: { size: 2.1, photo: 'wood_floor_deck', filter: 'saturate(.42) brightness(1.62) contrast(.82)', tint: '#8f7355', draw: planks, px: 512, normal: 0.7, roughness: 0.78 },
+  floor: { size: 2.1, photo: 'wood_floor_deck', filter: 'saturate(.34) brightness(1.62) contrast(.82)', tint: '#8f7355', draw: planks, px: 512, normal: 0.7, roughness: 0.78 },
   plaster: { size: 2.6, photo: 'painted_plaster_wall', filter: 'saturate(.35) contrast(.45) brightness(1.42)', tint: '#dedbd4', draw: speckle(26, 200), px: 256, normal: 0.45, roughness: 0.95 },
   tread: { size: 0.9, photo: 'metal_plate', filter: 'saturate(.25) brightness(1.5)', tint: '#4a4a48', draw: speckle(40), px: 128, normal: 1, roughness: 0.8, metalness: 0.5 },
   panel: { size: 0.5, draw: boards, px: 256, bump: 2.2, normal: 0.8, roughness: 0.55 },
@@ -81,6 +81,7 @@ const SURFACES = {
   metal: { size: 0.3, draw: streaks(700, 0.4), px: 256, bump: 0.7, normal: 0.1, roughness: 0.34, metalness: 0.92 },
   fabric: { size: 0.022, draw: weave, px: 128, bump: 1.3, normal: 0.55, roughness: 0.94 },
   rubber: { size: 0.09, draw: ribs, px: 128, bump: 1.6, normal: 0.9, roughness: 0.92 },
+  car: { size: 1, draw: speckle(0), px: 8, normal: 0, roughness: 0.34, metalness: 0.2 },
   leaf: { size: 0.1, draw: streaks(90, 0.5), px: 128, bump: 0.8, normal: 0.3, roughness: 0.5, side: THREE.DoubleSide },
 };
 

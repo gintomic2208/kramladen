@@ -198,7 +198,7 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1em; }
 .panel { border: 1px solid var(--line); box-shadow: 0 18px 50px #0006; }
 .panel header { border-bottom: 1px solid var(--line); }
 .bar { border: 1px solid var(--line); }
-.menu h1 { transform: none; text-shadow: 0 2px 12px #000a; font-weight: 700; letter-spacing: .02em; color: #f5f5f3; }
+.menu h1 { font-size: 3.3em; transform: none; text-shadow: 0 2px 12px #000a; font-weight: 700; letter-spacing: .02em; color: #f5f5f3; }
 .menu .tagline { color: #d9dbd8; }
 .s-main { background: linear-gradient(90deg, #101214e6 0 22em, #10121400 46em); }
 
@@ -208,3 +208,5 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1em; }
 .s-duel .row > .cardbtn { width: 9.5em; }
 
 @media (prefers-reduced-motion: reduce) { .ui-root * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
+
+.swatch { display: inline-block; width: .9em; height: .9em; margin-right: .4em; border: 1px solid #0004; border-radius: 3px; vertical-align: -.1em; }

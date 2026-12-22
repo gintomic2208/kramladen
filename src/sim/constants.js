@@ -8,6 +8,21 @@ export const DELIVERY_MINUTES = 20;
 export const MAX_PRICE = 9999;
 export const MAX_FLOOR_BOXES = 12;
 export const RELIEF_MONEY = 40;
+export const TREND_MULT = 1.6;
+export const ORDERS = { level: 2, max: 2, days: 3, factor: 2.5, bonus: 10 };
+export const REGULARS = ['Frau Wendt', 'Onkel Bodo', 'Mira', 'Herr Aydin', 'Tante Ruth', 'Jonas'];
+// Albumseiten: so viele entdeckte Karten einer Edition, Belohnung einmalig, dazu dauerhaft Anziehung
+export const PAGES = [{ cards: 12, money: 60 }, { cards: 24, money: 150 }, { cards: 36, money: 500 }];
+export const PAGE_APPEAL = 5;
+export const GOD_PACK_CHANCE = 1 / 400;
+export const CHAMPION = { rounds: 3, money: 100, xp: 80 };
+export const WALLS = { weiss: ['Altweiß', '#e9e7e2'], salbei: ['Salbei', '#9aaa97'], blau: ['Taubenblau', '#6d8299'], anthrazit: ['Anthrazit', '#4a4d52'], terracotta: ['Terrakotta', '#a8705a'] };
+export const WEEKLY = {
+  served: { name: 'Kundschaft bedienen', target: 60, money: 250 },
+  revenue: { name: 'Umsatz machen (€)', target: 1500, money: 300 },
+  packsOpened: { name: 'Booster öffnen', target: 30, money: 200 },
+  duelsWon: { name: 'Duelle gewinnen', target: 5, money: 250 },
+};
 // Lager: Plätze (Ware belegt ihre Größe) je Ausbaustufe
 export const WAREHOUSE = [
   { capacity: 150, cost: 0, level: 1 },

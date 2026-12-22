@@ -1,6 +1,6 @@
 // Gesamte Spiellogik ohne DOM/three.js. Der Zustand (game.state) ist reines JSON.
 // Aktionen liefern { ok: true, ... } oder { ok: false, error: 'deutscher Text' }.
-import { CARDS, SETS, cardById } from '../data/cards.js';
+import { ELEMENTS, CARDS, SETS, cardById } from '../data/cards.js';
 import * as C from './constants.js';
 import { canPlace, findPath, spotsOf } from './grid.js';
 import { MISSIONS } from './missions.js';
@@ -40,11 +40,14 @@ export function parseKey(k) {
   const variant = variantByMark[m[2]] ?? null;
   return card ? { card, variant, foil: !!variant, grade: m[3] ? Number(m[3]) : 0 } : null;
 }
-const GRADE_MULT = [0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1, 1.5, 2.2, 5];
+// Note 1 (zerkratzt) bis 10 (makellos): Faktor auf den Rohwert
+const GRADE_MULT = [0, 0.2, 0.35, 0.5, 0.6, 0.75, 0.9, 1.2, 1.7, 2.6, 6];
 
 export function rollPack(setIndex, rng) {
   const setId = SETS[setIndex].id;
-  return C.SLOT_ODDS.map((slot) => {
+  const god = rng() < C.GOD_PACK_CHANCE; // jede Karte selten und ein Sonderdruck
+  return C.SLOT_ODDS.map((odds) => {
+    const slot = god ? C.SLOT_ODDS.at(-1) : odds;
     let r = rng();
     let rarity = Object.keys(slot).at(-1);
     for (const [name, p] of Object.entries(slot)) {
@@ -59,7 +62,8 @@ export function rollPack(setIndex, rng) {
       v -= def.chance;
       if (v < 0) { variant = id; break; }
     }
-    return { id: card.id, variant, foil: !!variant };
+    if (god) variant = v < 0.05 ? 'rgb' : variant === 'rgb' ? 'rgb' : rng() < 0.2 ? 'gold' : 'holo';
+    return { id: card.id, variant, foil: !!variant, ...(god && { god }) };
   });
 }
 
@@ -103,6 +107,13 @@ export function newState() {
     warehouse: 0,
     mission: 0,
     duel: null,
+    trend: null, // Element, das heute gefragt ist
+    orders: [], // Suchaufträge der Stammkundschaft
+    nextOrderId: 1,
+    claimed: [], // belohnte Albumseiten, z. B. "sofa:12"
+    trophies: 0,
+    weekly: null,
+    style: { name: 'Kramladen', wall: 'weiss', poster: null },
   };
 }
 
@@ -123,7 +134,7 @@ export function createGame(state = newState(), rng = Math.random) {
     const p = parseKey(k);
     if (!p) return 0;
     const v = p.card.baseValue * scaleOf.get(p.card.set) * (p.variant ? C.VARIANTS[p.variant].mult : 1) *
-      (p.grade ? GRADE_MULT[p.grade] : 1) * (s.market[p.card.id] ?? 1);
+      (p.grade ? GRADE_MULT[p.grade] : 1) * (s.market[p.card.id] ?? 1) * (p.card.element === s.trend ? C.TREND_MULT : 1);
     return Math.max(0.01, round2(v));
   }
 
@@ -445,7 +456,7 @@ export function createGame(state = newState(), rng = Math.random) {
   const prizeProduct = () => ['pack1', 'pack2', 'pack3'].find((id) => (s.storage[id] || 0) >= C.TOURNAMENT.prizePacks);
 
   // ---------- Kunden ----------
-  const appeal = () => s.furniture.reduce((a, f) => a + (C.FURNITURE[f.type].appeal || 0), 0);
+  const appeal = () => s.furniture.reduce((a, f) => a + (C.FURNITURE[f.type].appeal || 0), 0) + (s.claimed.length + s.trophies) * C.PAGE_APPEAL;
   function spawnInterval() {
     const base = 24 / (0.6 + s.reputation / 80 + Math.min(appeal(), 60) / 60 + s.level * 0.07);
     const eventBoost = s.tournament ? 0.75 : 1;
@@ -662,6 +673,11 @@ export function createGame(state = newState(), rng = Math.random) {
       s.reputation = Math.min(100, s.reputation + 1.5);
       count('duelsWon');
       addXp(C.DUEL.xp);
+      if (d.round === C.CHAMPION.rounds) {
+        s.trophies++;
+        earn(C.CHAMPION.money);
+        addXp(C.CHAMPION.xp);
+      }
     } else if (d.result === 'loss') addXp(C.DUEL.lossXp);
     return OK({ duel: d });
   }
@@ -670,8 +686,99 @@ export function createGame(state = newState(), rng = Math.random) {
     return OK();
   }
 
+  // ---------- Stammkundschaft ----------
+  function addOrder() {
+    const pool = CARDS.filter((c) => s.level >= SETS.find((x) => x.id === c.set).level && (c.rarity === 'common' || c.rarity === 'uncommon' || c.rarity === 'rare') && !s.orders.some((o) => o.card === c.id));
+    const names = C.REGULARS.filter((n) => !s.orders.some((o) => o.name === n));
+    if (!pool.length || !names.length) return;
+    const card = pool[Math.floor(rng() * pool.length)];
+    s.orders.push({ id: s.nextOrderId++, name: names[Math.floor(rng() * names.length)], card: card.id,
+      reward: Math.round(cardValue(card.id) * C.ORDERS.factor) + C.ORDERS.bonus, due: s.day + C.ORDERS.days });
+  }
+  // liefert das billigste eigene Exemplar der gesuchten Karte
+  const orderStock = (cardId) => Object.keys(s.collection).filter((k) => parseKey(k).card.id === cardId).sort((a, b) => cardValue(a) - cardValue(b))[0];
+  function fulfillOrder(orderId) {
+    const o = s.orders.find((x) => x.id === orderId);
+    if (!o) return fail('Diesen Auftrag gibt es nicht mehr.');
+    const k = orderStock(o.card);
+    if (!k) return fail('Die gesuchte Karte hast du nicht.');
+    addCard(k, -1);
+    s.orders = s.orders.filter((x) => x !== o);
+    earn(o.reward);
+    s.today.revenue = round2(s.today.revenue + o.reward);
+    s.totals.revenue = round2(s.totals.revenue + o.reward);
+    s.reputation = Math.min(100, s.reputation + 2);
+    count('orders');
+    addXp(15);
+    return OK({ reward: o.reward });
+  }
+
+  // ---------- Albumseiten und Wochenziele ----------
+  function checkPages() {
+    for (const set of SETS) {
+      const n = CARDS.filter((c) => c.set === set.id && s.seen.includes(c.id)).length;
+      for (const page of C.PAGES) {
+        const id = `${set.id}:${page.cards}`;
+        if (n < page.cards || s.claimed.includes(id)) continue;
+        s.claimed.push(id);
+        earn(page.money);
+        emit('page', { set, cards: page.cards, money: page.money });
+      }
+    }
+  }
+  function newWeekly() {
+    const types = Object.keys(C.WEEKLY);
+    const type = types[Math.floor(rng() * types.length)];
+    s.weekly = { type, start: s.totals[type] || 0, until: s.day + 6 };
+  }
+  const weeklyProgress = () => (s.weekly ? Math.floor((s.totals[s.weekly.type] || 0) - s.weekly.start) : 0);
+  function checkWeekly() {
+    if (s.mission < MISSIONS.length) return; // erst nach dem Finale
+    if (!s.weekly || s.day > s.weekly.until) return newWeekly();
+    const def = C.WEEKLY[s.weekly.type];
+    if (weeklyProgress() < def.target) return;
+    earn(def.money);
+    emit('weekly', { def });
+    newWeekly();
+  }
+
+  // ---------- Selbst beim Turnier mitspielen ----------
+  function championRound(ids, round) {
+    s.duel = newDuel(0, ids, rng);
+    s.duel.round = round;
+    for (const f of s.duel.foe) f.hp = f.max = Math.round(f.max * (1 + 0.1 * (round - 1)));
+  }
+  function joinTournament(keys) {
+    if (!s.tournament) return fail('Heute gibt es kein Turnier.');
+    if (s.tournament.joined) return fail('Du hast heute schon mitgespielt.');
+    if (s.duel) return fail('Es läuft schon ein Duell.');
+    const ids = (keys || []).map((k) => (s.collection[k] ? parseKey(k).card.id : null));
+    if (ids.length !== 3 || ids.includes(null) || new Set(ids).size !== 3) return fail('Wähl drei verschiedene Karten aus deiner Sammlung.');
+    s.tournament.joined = true;
+    championRound(ids, 1);
+    return OK({ duel: s.duel });
+  }
+  function nextRound() {
+    const d = s.duel;
+    if (!d?.round || d.result !== 'win' || d.round >= C.CHAMPION.rounds) return fail('Keine weitere Runde.');
+    championRound(d.mine.map((f) => f.id), d.round + 1);
+    return OK({ duel: s.duel });
+  }
+
+  function setStyle(patch) {
+    const next = { ...s.style, ...patch };
+    next.name = String(next.name).trim().slice(0, 18);
+    if (!next.name) return fail('Der Laden braucht einen Namen.');
+    if (!C.WALLS[next.wall]) return fail('Diese Farbe gibt es nicht.');
+    if (next.poster !== null && !s.seen.includes(next.poster)) return fail('Diese Karte kennst du noch nicht.');
+    s.style = next;
+    return OK();
+  }
+
   // ---------- Missionen ----------
   function checkMission() {
+    checkPages();
+    checkWeekly();
     const mission = MISSIONS[s.mission];
     if (!mission || mission.value(s) < mission.target) return;
     s.mission++;
@@ -921,6 +1028,9 @@ export function createGame(state = newState(), rng = Math.random) {
       const next = prev + (rng() - 0.5) * swing + (1 - prev) * 0.15;
       s.market[id] = Math.round(Math.min(1.5, Math.max(0.65, next)) * 1000) / 1000;
     }
+    s.trend = ELEMENTS[Math.floor(rng() * ELEMENTS.length)].id;
+    s.orders = s.orders.filter((o) => o.due >= s.day);
+    if (s.level >= C.ORDERS.level && s.orders.length < C.ORDERS.max) addOrder();
     const ready = s.grading.filter((g) => g.readyDay <= s.day);
     s.grading = s.grading.filter((g) => g.readyDay > s.day);
     const graded = ready.map((g) => {
@@ -949,7 +1059,7 @@ export function createGame(state = newState(), rng = Math.random) {
     marketPrice, cardValue, buyChance, orderCost, unlocksAt,
     shelfSpace: (id) => Math.floor(C.FURNITURE.shelf.capacity / productById.get(id).size),
     order, buyLicense, takeBox, storeHeld, takeFromStorage, stockShelf, unstockShelf, setPrice,
-    openPack, expandWarehouse, storageUsed, capacity, refillFreshener, trade, startDuel, playDuel, endDuel, duelPartner, checkMission, loadOpener, unloadOpener, sellToDealer, sellDuplicates, addToCase, setCasePrice, removeFromCase, gradeCard,
+    openPack, expandWarehouse, storageUsed, capacity, refillFreshener, trade, fulfillOrder, orderStock, weeklyProgress, joinTournament, nextRound, setStyle, startDuel, playDuel, endDuel, duelPartner, checkMission, loadOpener, unloadOpener, sellToDealer, sellDuplicates, addToCase, setCasePrice, removeFromCase, gradeCard,
     canPlace: (piece, ignoreId) => canPlace(s, piece, ignoreId),
     placeFurniture, moveFurniture, sellFurniture, expand, hire, fire, planTournament,
     frontCustomer, startCheckout, scanItem, finishCheckout, spray,

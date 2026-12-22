@@ -60,6 +60,7 @@ export function createPlay(ui) {
     function deal(cards) {
       phase = 'cards';
       let open = 0;
+      if (cards.some((c) => c.god)) { ui.toast('God Pack! Jede Karte ist ein Sonderdruck.', 'good'); sfx('levelup'); }
       const all = h('button.primary', { onclick: () => flips.forEach((f, i) => later(f, i * 220)) }, 'Alle aufdecken');
       const sum = h('p', 'Klick die Karten an, um sie umzudrehen.');
       stage.replaceChildren(h('div.reveal', cards.map((c, i) => {

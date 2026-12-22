@@ -214,7 +214,7 @@ export function buildBody(type) {
     return g;
   }
   if (type === 'poster') {
-    shared(g, type, (k) => k.add('paint', A.rbox(0.72, 0.02, 0.36, 0.006, '#1d1e20', 0, 0.01, 0), A.box(0.05, 1.2, 0.02, '#1d1e20', 0, 0.62, -0.03)));
+    shared(g, type, (k) => k.add('paint', A.rbox(0.72, 0.02, 0.36, 0.006, '#1d1e20', 0, 0.01, 0), A.box(0.72, 1.35, 0.004, '#1d1e20', 0, 0.695, -0.009)));
     const m = A.cache('m:standee', () => A.std({ roughness: 0.6, map: A.texture(A.canvas(512, 960, (ctx, w, h) => {
       const f = ctx.createLinearGradient(0, 0, 0, h);
       f.addColorStop(0, '#1b2126'); f.addColorStop(1, '#38424a');
@@ -299,11 +299,11 @@ function cardMaterial(key) {
   return A.cache('m:card:' + key, () => {
     const p = parseKey(key);
     const variant = p.variant ?? (p.foil ? 'holo' : null);
-    const map = A.texture(drawCard(p.card, { variant, width: 420 }));
+    const map = A.texture(drawCard(p.card, { variant, grade: p.grade, width: 420 }));
     // etwas Eigenlicht für die Lesbarkeit; Sonderkarten schillern im Raumlicht
     const base = { map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3, roughness: 0.42 };
     if (!variant) return A.std(base);
-    return new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.2, metalness: variant === 'gold' ? 0.7 : 0.35, iridescence: variant === 'gold' ? 0.15 : 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [180, 520] });
+    return new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.2, metalness: variant === 'gold' ? 0.7 : 0.35, iridescence: variant === 'gold' ? 0.15 : 1, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 520 });
   });
 }
 
@@ -344,8 +344,8 @@ export function buildContent(f, state) {
       const card = new THREE.Mesh(A.cache('g:card', () => new THREE.PlaneGeometry(0.31, 0.434)), cardMaterial(c.key));
       card.position.set(x, back ? 1.28 : 1.04, back ? -0.19 : 0.13);
       card.rotation.x = -0.62;
-      const tag = priceTag(p.grade ? `Note ${p.grade}` : p.card.name, euro(c.price), 0.36, 0.115);
-      tag.position.set(x, back ? 1.265 : 0.875, back ? -0.15 : 0.318);
+      const tag = priceTag(p.grade ? `Note ${p.grade}` : p.card.name, euro(c.price), 0.27, 0.08);
+      tag.position.set(x, back ? 1.483 : 0.89, back ? -0.31 : 0.31);
       tag.rotation.x = -0.62;
       group.add(card, tag);
     });

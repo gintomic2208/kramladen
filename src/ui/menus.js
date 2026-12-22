@@ -90,7 +90,7 @@ export function createMenus(ui) {
     const keys = [
       ['W A S D / Pfeile', 'Laufen'], ['Rechte Maustaste halten + Maus', 'Umsehen'], ['E / Linksklick', 'Interagieren, 1 Stück einräumen'],
       ['R / Rechtsklick', 'Zweitaktion: alles einräumen, Möbel verschieben, beim Bauen drehen'], ['Shift + E', 'Alles einräumen'],
-      ['Tab oder C', 'Laden-Computer'], ['I', 'Lager'], ['B', 'Sammelalbum'], ['M', 'Missionen'], ['1 / 2 / 3', 'Spieltempo'], ['Esc', 'Pause / Schließen / Abbrechen'],
+      ['Tab oder C', 'Laden-Computer'], ['I', 'Lager'], ['B', 'Sammelalbum'], ['M', 'Missionen'], ['F3', 'Bildrate anzeigen'], ['1 / 2 / 3', 'Spieltempo'], ['Esc', 'Pause / Schließen / Abbrechen'],
     ];
     push({
       id: 'help', title: 'Steuerung & Hilfe',
@@ -157,7 +157,7 @@ export function createMenus(ui) {
       content: (s) => [
         h('div.grid', graded.map(({ key, grade }) => {
           const p = parseKey(key);
-          return h('figure.cardfig', h('img', { src: cardURL(p.card, { variant: p.variant, width: 180 }), alt: p.card.name }),
+          return h('figure.cardfig', h('img', { src: cardURL(p.card, { variant: p.variant, grade: p.grade, width: 180 }), alt: p.card.name }),
             h('figcaption', h('b', `Note ${grade}/10`), h('br'), eur(ui.game.cardValue(key))));
         })),
         h('div.row.end', button('Ins Album gelegt', s.close, 'primary')),
